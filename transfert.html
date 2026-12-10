@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>KNB Collection : transfert de ta collection</title>
+<style>body{font-family:system-ui,sans-serif;background:#0b0c15;color:#eceef8;display:grid;place-items:center;min-height:100vh;margin:0;text-align:center;padding:20px;box-sizing:border-box}p{max-width:420px;line-height:1.5}a{color:#b1a8fb}b{color:#fff}</style>
+</head>
+<body>
+<p id="msg">Préparation du transfert…</p>
+<script>
+// Ancienne adresse (bebertxc.github.io) : cette page lit la collection enregistrée dans ce navigateur
+// (base « ma-collection » et réglages) et l'envoie à la fenêtre KNB Collection qui l'a ouverte,
+// sur la nouvelle adresse. Rien n'est envoyé ailleurs, rien n'est effacé ici.
+(function () {
+  var NEW = ['https://knbcollection.com', 'https://www.knbcollection.com'];
+  var msg = document.getElementById('msg');
+  var say = function (t) { msg.innerHTML = t; };
+  var home = '<br><br><a href="https://knbcollection.com/">Aller sur KNB Collection</a>';
+  var op = window.opener;
+  if (!op) { say('Cette page sert au transfert de ta collection vers la nouvelle adresse du site. Ouvre <b>knbcollection.com</b> et utilise le bouton « Récupérer ma collection ».' + home); return; }
+
+  function readAll(db, name) {
+    return new Promise(function (res, rej) {
+      var t = db.transaction(name, 'readonly'), s = t.objectStore(name), keys, vals;
+      s.getAllKeys().onsuccess = function (e) { keys = e.target.result; };
+      s.getAll().onsuccess = function (e) { vals = e.target.result; };
+      t.oncomplete = function () { res({ keys: keys, values: vals }); };
+      t.onerror = t.onabort = function () { rej(t.error); };
+    });
+  }
+  function readDb() {
+    return new Promise(function (res) {
+      var created = false, r = indexedDB.open('ma-collection');
+      r.onupgradeneeded = function () { created = true; };   // pas de base ici : rien à transférer
+      r.onerror = function () { res(null); };
+      r.onsuccess = function () {
+        var db = r.result;
+        if (created) { db.close(); indexedDB.deleteDatabase('ma-collection'); return res(null); }
+        var names = [].slice.call(db.objectStoreNames), out = {};
+        Promise.all(names.map(function (n) { return readAll(db, n).then(function (x) { out[n] = x; }); }))
+          .then(function () { db.close(); res(out); }, function () { db.close(); res(out); });
+      };
+    });
+  }
+  readDb().then(function (idb) {
+    var ls = {};
+    for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); ls[k] = localStorage.getItem(k); }
+    var n = idb && idb.items ? idb.items.values.length : 0;
+    var data = { type: 'knb-transfert', v: 1, idb: idb || {}, ls: ls, n: n };
+    NEW.forEach(function (o) { try { op.postMessage(data, o); } catch (e) { } });
+    say(n ? 'Envoi de ta collection (' + n + ' élément' + (n > 1 ? 's' : '') + ') vers la nouvelle adresse…'
+      : 'Aucune collection trouvée dans ce navigateur à l\'ancienne adresse.' + home);
+    setTimeout(function () { if (n) say('Si la fenêtre ne se ferme pas toute seule, tu peux la fermer et revenir sur KNB Collection.'); }, 6000);
+  });
+  window.addEventListener('message', function (e) {
+    if (NEW.indexOf(e.origin) < 0 || !e.data || e.data.type !== 'knb-transfert-ok') return;
+    say('C\'est fait ! Ta collection est sur la nouvelle adresse.');
+    setTimeout(function () { window.close(); }, 800);
+  });
+})();
+</script>
+</body>
+</html>
