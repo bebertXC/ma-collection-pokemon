@@ -19,7 +19,7 @@
   var say = function (t) { msg.innerHTML = t; };
   var home = '<br><br><a href="https://knbcollection.com/">Aller sur KNB Collection</a>';
   var op = window.opener, back = /retour/.test(location.hash);
-  if (!op && !back) { say('Cette page sert au transfert de ta collection vers la nouvelle adresse du site. Ouvre <b>knbcollection.com</b> et utilise le bouton « Récupérer ma collection ».' + home); return; }
+  var info = !op && !back;   // ouverte à la main : on montre seulement ce que ce navigateur a gardé ici
 
   function readAll(db, name) {
     return new Promise(function (res, rej) {
@@ -45,6 +45,12 @@
     });
   }
   readDb().then(function (idb) {
+    if (info) {
+      var c = idb && idb.items ? idb.items.values.length : 0, pc = idb && idb.photos ? idb.photos.keys.length : 0;
+      say((c ? 'Ce navigateur a gardé <b>' + c + ' élément' + (c > 1 ? 's' : '') + '</b> (et ' + pc + ' photo' + (pc > 1 ? 's' : '') + ') à l\'ancienne adresse. Pour les récupérer, ouvre <b>knbcollection.com</b> dans ce même navigateur et utilise « Récupérer ma collection ».'
+        : 'Ce navigateur n\'a <b>aucune collection</b> enregistrée à l\'ancienne adresse (navigation privée, autre navigateur ou données effacées).') + home);
+      return;
+    }
     var ls = {};
     for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); ls[k] = localStorage.getItem(k); }
     var n = idb && idb.items ? idb.items.values.length : 0;
