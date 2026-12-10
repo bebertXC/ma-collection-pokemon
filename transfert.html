@@ -18,8 +18,8 @@
   var msg = document.getElementById('msg');
   var say = function (t) { msg.innerHTML = t; };
   var home = '<br><br><a href="https://knbcollection.com/">Aller sur KNB Collection</a>';
-  var op = window.opener;
-  if (!op) { say('Cette page sert au transfert de ta collection vers la nouvelle adresse du site. Ouvre <b>knbcollection.com</b> et utilise le bouton « Récupérer ma collection ».' + home); return; }
+  var op = window.opener, back = /retour/.test(location.hash);
+  if (!op && !back) { say('Cette page sert au transfert de ta collection vers la nouvelle adresse du site. Ouvre <b>knbcollection.com</b> et utilise le bouton « Récupérer ma collection ».' + home); return; }
 
   function readAll(db, name) {
     return new Promise(function (res, rej) {
@@ -49,11 +49,30 @@
     for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); ls[k] = localStorage.getItem(k); }
     var n = idb && idb.items ? idb.items.values.length : 0;
     var data = { type: 'knb-transfert', v: 1, idb: idb || {}, ls: ls, n: n };
+    if (!op) return sendBack(data);   // fenêtre bloquée : on repart sur la nouvelle adresse avec les données
     NEW.forEach(function (o) { try { op.postMessage(data, o); } catch (e) { } });
     say(n ? 'Envoi de ta collection (' + n + ' élément' + (n > 1 ? 's' : '') + ') vers la nouvelle adresse…'
       : 'Aucune collection trouvée dans ce navigateur à l\'ancienne adresse.' + home);
     setTimeout(function () { if (n) say('Si la fenêtre ne se ferme pas toute seule, tu peux la fermer et revenir sur KNB Collection.'); }, 6000);
   });
+  // plan B : données compressées dans l'adresse de retour (#knb-transfert=…), lues seulement par knbcollection.com
+  function b64(buf) { var s = '', a = new Uint8Array(buf); for (var i = 0; i < a.length; i += 32768) s += String.fromCharCode.apply(null, a.subarray(i, i + 32768)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+  function pack(o) {
+    var txt = JSON.stringify(o);
+    if (!window.CompressionStream) return Promise.resolve('j' + b64(new TextEncoder().encode(txt)));
+    return new Response(new Blob([txt]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer().then(function (b) { return 'z' + b64(b); });
+  }
+  function sendBack(data) {
+    if (!data.n) { say('Aucune collection trouvée dans ce navigateur à l\'ancienne adresse.' + home); return; }
+    say('Envoi de ta collection vers la nouvelle adresse…');
+    var ph = data.idb.photos;
+    var toText = function (v) { return v instanceof Blob ? new Promise(function (r) { var f = new FileReader(); f.onload = function () { r(f.result); }; f.onerror = function () { r(''); }; f.readAsDataURL(v); }) : Promise.resolve(v); };
+    (ph ? Promise.all(ph.values.map(toText)).then(function (v) { ph.values = v; }) : Promise.resolve())
+    .then(function () { return pack(data); }).then(function (p) {
+      if (p.length > 1500000 && data.idb.photos) { data.idb.photos = { keys: [], values: [] }; data.noPhotos = true; return pack(data); }
+      return p;
+    }).then(function (p) { location.replace('https://knbcollection.com/#knb-transfert=' + p); });
+  }
   window.addEventListener('message', function (e) {
     if (NEW.indexOf(e.origin) < 0 || !e.data || e.data.type !== 'knb-transfert-ok') return;
     say('C\'est fait ! Ta collection est sur la nouvelle adresse.');
