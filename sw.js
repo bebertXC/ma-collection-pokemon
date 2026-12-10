@@ -7,7 +7,7 @@ self.addEventListener('activate', e => {
     await self.registration.unregister();
     for (const c of await self.clients.matchAll({ type: 'window' })) {
       const p = new URL(c.url).pathname.replace(/^\/ma-collection-pokemon\/?/, '');
-      c.navigate('https://bebertxc.github.io/knb-collection/' + p + new URL(c.url).hash);
+      c.navigate('https://knbcollection.com/' + p + new URL(c.url).hash);
     }
   })());
 });

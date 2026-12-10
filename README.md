@@ -1,3 +1,3 @@
 # Ancienne adresse
 
-Ce dépôt redirige vers https://bebertxc.github.io/knb-collection/ (le site a été renommé).
+Ce dépôt redirige vers https://knbcollection.com/ (le site a été renommé).
